@@ -1,6 +1,11 @@
 /**
- * GitHub Gist Publisher — Uploads forensic reports as public Gists
- * so they can be linked from the Dynatrace dashboard.
+ * GitHub Gist Publisher — Uploads forensic reports as Gists so they can be linked from
+ * the Dynatrace dashboard.
+ *
+ * Reports contain pod names, namespaces, process paths and incident details. Gists are
+ * created SECRET by default (unlisted: anyone with the link can read them, nobody can
+ * find them by browsing). A secret gist is not private. Publish a public one only for
+ * demo data, by passing { public: true } explicitly.
  */
 
 export interface GistResult {
@@ -8,14 +13,20 @@ export interface GistResult {
   id: string;
 }
 
+export interface PublishOptions {
+  /** Default false. Public gists are listed on GitHub and indexed by search engines. */
+  public?: boolean;
+}
+
 /**
- * Creates a public GitHub Gist with the given content.
+ * Creates a GitHub Gist with the given content (secret unless options.public is true).
  * Returns the Gist URL for embedding in the dashboard.
  */
 export async function publishToGist(
   title: string,
   content: string,
-  token: string
+  token: string,
+  options: PublishOptions = {}
 ): Promise<GistResult> {
   const filename = `${title.replace(/[^a-zA-Z0-9-_]/g, '-')}.md`;
 
@@ -28,7 +39,7 @@ export async function publishToGist(
     },
     body: JSON.stringify({
       description: `🐝 eBeeControl Forensic Report — ${title}`,
-      public: true,
+      public: options.public === true,
       files: {
         [filename]: {
           content: `# 🐝 eBeeControl — Gemini AI Forensic Report\n\n**Generated:** ${new Date().toISOString()}\n\n---\n\n${content}`,

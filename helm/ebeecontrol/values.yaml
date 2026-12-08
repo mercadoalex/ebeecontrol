@@ -17,6 +17,18 @@ serviceAccount:
   annotations: {}
   name: "ebeecontrol"
 
+rbac:
+  # Namespaces where eBeeControl may change things (honeytoken Secrets, pod labels,
+  # NetworkPolicies). Empty means it can observe but cannot write anything.
+  # kube-system, kube-public and kube-node-lease are refused.
+  targetNamespaces: []
+
+response:
+  # "dry-run" decides and reports but never changes the cluster. "enforce" isolates pods.
+  mode: dry-run
+  # Added to the built-in protected namespaces. The release namespace is always protected.
+  protectedNamespaces: []
+
 # Pod security context
 podSecurityContext:
   runAsNonRoot: true

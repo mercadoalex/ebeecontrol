@@ -5,7 +5,7 @@ import {
   PodContextProvider,
 } from "./threat-assessment-workflow";
 import { AccessEvent, PodContext } from "../types/index";
-import { ThreatClassification } from "./threat-classifier";
+import { ThreatClassification, classifyThreat, classifyThreatWithDefaults } from "./threat-classifier";
 
 function createTestEvent(overrides: Partial<AccessEvent> = {}): AccessEvent {
   return {
@@ -282,7 +282,19 @@ describe("ThreatAssessmentWorkflow", () => {
         },
         assessmentTimestamp: "2024-06-01T12:00:00.000Z",
         assessmentLatencyMs: 0,
+        contextAvailable: true,
       });
+    });
+
+    it("should mark the assessment when pod context is unavailable", async () => {
+      const unavailable = createThreatAssessmentWorkflow({
+        podContextProvider: { getPodContext: async () => null },
+        classifyThreat,
+        classifyThreatWithDefaults,
+      });
+      const result = await unavailable.assessThreat(createTestEvent());
+      expect(result.contextAvailable).toBe(false);
+      expect(result.classification).toBe("critical"); // still conservative for alerting
     });
   });
 });

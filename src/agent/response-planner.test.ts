@@ -272,3 +272,26 @@ describe("generateResponsePlan", () => {
     });
   });
 });
+
+describe("generateResponsePlan: pod context unavailable", () => {
+  it("withholds isolation and ip_block, keeps honeytokens, and says why", () => {
+    const plan = generateResponsePlan(makeThreatAssessment("critical", { contextAvailable: false }), defaultContext);
+    expect(plan.actions.map((a) => a.actionType)).toEqual(["additional_honeytokens"]);
+    expect(plan.withheld?.map((w) => w.actionType).sort()).toEqual(["ip_block", "pod_isolation"]);
+    expect(plan.withheld?.[0].reason).toMatch(/context unavailable/);
+  });
+
+  it("does not change the plan when context is available or the flag is absent", () => {
+    for (const overrides of [{ contextAvailable: true }, {}]) {
+      const plan = generateResponsePlan(makeThreatAssessment("high", overrides), defaultContext);
+      expect(plan.actions.map((a) => a.actionType).sort()).toEqual(["additional_honeytokens", "ip_block", "pod_isolation"]);
+      expect(plan.withheld).toBeUndefined();
+    }
+  });
+
+  it("has nothing to withhold for a medium threat", () => {
+    const plan = generateResponsePlan(makeThreatAssessment("medium", { contextAvailable: false }), defaultContext);
+    expect(plan.actions.map((a) => a.actionType)).toEqual(["additional_honeytokens"]);
+    expect(plan.withheld).toBeUndefined();
+  });
+});

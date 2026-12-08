@@ -146,6 +146,8 @@ function getOutcomeLabel(outcome: ResponseActionLogPayload['outcome']): string {
       return 'Failure';
     case 'pending':
       return 'Pending';
+    case 'skipped':
+      return 'Skipped';
   }
 }
 

@@ -77,6 +77,12 @@ export interface ThreatAssessment {
   };
   assessmentTimestamp: string;
   assessmentLatencyMs: number;
+  /**
+   * False when the pod context could not be retrieved and the classification came from
+   * conservative defaults. Disruptive actions (pod isolation) are withheld in that case.
+   * Absent means available.
+   */
+  contextAvailable?: boolean;
 }
 
 // --- Honeytoken Registry Entry ---
@@ -133,7 +139,7 @@ export interface ForensicReport {
     actionType: string;
     target: string;
     timestamp: string;
-    result: "success" | "failure";
+    result: "success" | "failure" | "skipped";
   }[];
 
   timeline: {
@@ -176,7 +182,11 @@ export interface ResponseAction {
   target: string;
   timestamp: string;
   threatClassification: "low" | "medium" | "high" | "critical";
-  result: "success" | "failure";
+  /**
+   * "skipped" means the action was deliberately not performed (dry-run, protected
+   * namespace, cooldown, pod already gone). It is neither a success nor a failure.
+   */
+  result: "success" | "failure" | "skipped";
   retryCount: number;
 }
 

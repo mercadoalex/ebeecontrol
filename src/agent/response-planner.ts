@@ -31,6 +31,8 @@ export interface ResponsePlan {
   namespace: string;
   podId: string;
   actions: PlannedAction[];
+  /** Actions that the classification calls for but that were deliberately left out, and why. */
+  withheld?: { actionType: PlannedAction["actionType"]; reason: string }[];
 }
 
 /**
@@ -63,7 +65,25 @@ export function generateResponsePlan(
   const namespace = context?.namespace ?? "";
   const podId = context?.podId ?? "";
 
-  const actions = buildActions(classification, namespace, podId);
+  let actions = buildActions(classification, namespace, podId);
+
+  // When pod context could not be retrieved, the classification comes from worst-case
+  // defaults. That is right for alerting, but it must not cut a pod off from the network:
+  // an outage of the context service would otherwise make every event "critical" and
+  // isolate whatever triggered it. A person decides instead.
+  const withheld: NonNullable<ResponsePlan["withheld"]> = [];
+  if (assessment.contextAvailable === false) {
+    const disruptive: PlannedAction["actionType"][] = ["pod_isolation", "ip_block"];
+    for (const a of actions) {
+      if (disruptive.includes(a.actionType)) {
+        withheld.push({
+          actionType: a.actionType,
+          reason: "pod context unavailable: classification used worst-case defaults",
+        });
+      }
+    }
+    actions = actions.filter((a) => !disruptive.includes(a.actionType));
+  }
 
   return {
     assessmentId,
@@ -71,6 +91,7 @@ export function generateResponsePlan(
     namespace,
     podId,
     actions,
+    ...(withheld.length > 0 ? { withheld } : {}),
   };
 }
 

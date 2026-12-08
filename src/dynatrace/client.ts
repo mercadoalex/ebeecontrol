@@ -166,7 +166,7 @@ export class DynatraceClient implements Pick<DynatraceMcpServer, 'queryHighRiskS
     );
 
     try {
-      const url = `${this.config.endpointUrl}/api/v1/pods/${podId}/context?namespace=${namespace}`;
+      const url = `${this.config.endpointUrl}/api/v1/pods/${encodeURIComponent(podId)}/context?namespace=${encodeURIComponent(namespace)}`;
       const response = await this.fetch(url, {
         method: 'GET',
         headers: {

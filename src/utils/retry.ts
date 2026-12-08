@@ -80,6 +80,8 @@ export interface RetryWithFixedIntervalOptions<T> {
   intervalSeconds: number;
   /** Optional callback invoked before each retry with the attempt number and error */
   onRetry?: (attempt: number, error: Error) => void;
+  /** Return false to stop at once and rethrow: the error is final and retrying cannot help. */
+  shouldRetry?: (error: Error) => boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ export async function retryWithFixedInterval<T>(options: RetryWithFixedIntervalO
     maxRetries,
     intervalSeconds,
     onRetry,
+    shouldRetry,
   } = options;
 
   let lastError: Error | undefined;
@@ -106,6 +109,9 @@ export async function retryWithFixedInterval<T>(options: RetryWithFixedIntervalO
       return await operation();
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
+      if (shouldRetry && !shouldRetry(lastError)) {
+        throw lastError;
+      }
 
       if (attempt < maxRetries) {
         if (onRetry) {

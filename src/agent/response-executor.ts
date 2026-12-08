@@ -18,13 +18,22 @@ import { ResponseAction, ThreatAssessment } from "../types/index";
 import { retryWithFixedInterval } from "../utils/retry";
 import { AuditLog } from "./audit-log";
 import { ResponsePlan, PlannedAction } from "./response-planner";
+import { ResponseSkippedError } from "../koney/response-guard";
+
+type ActionOutcome = "success" | "failure" | "skipped";
 
 /**
  * Dependencies required by the response executor.
  */
 export interface ResponseExecutorDependencies {
-  isolatePod: (podId: string) => Promise<void>;
-  blockIp: (podId: string) => Promise<void>;
+  /**
+   * Isolate a pod. Resolve only when the pod was actually isolated. Throw
+   * ResponseSkippedError to decline (dry-run, protected namespace, pod gone); any other
+   * error is a failure and is retried.
+   */
+  isolatePod: (podId: string, namespace: string) => Promise<void>;
+  /** Block ingress to a pod. Same contract as isolatePod. */
+  blockIp: (podId: string, namespace: string) => Promise<void>;
   deployHoneytokens: (namespace: string, count: number) => Promise<void>;
   sendAlert: (message: string) => Promise<void>;
   auditLog: AuditLog;
@@ -74,6 +83,21 @@ export async function executeResponse(
     actions.push(result);
   }
 
+  // Withheld actions (not planned because the situation was uncertain) are recorded and
+  // raised to a person; they are not silently dropped.
+  for (const withheld of plan.withheld ?? []) {
+    deps.auditLog.log({
+      decisionType: "response",
+      decisionRationale: `Withheld ${withheld.actionType}: ${withheld.reason}`,
+      inputDataSummary: `target=${plan.podId}, namespace=${plan.namespace}, classification=${assessment.classification}, assessmentId=${assessment.assessmentId}`,
+      outcome: "skipped (needs a person to decide)",
+    });
+    await deps.sendAlert(
+      `${withheld.actionType} was NOT performed for ${plan.namespace}/${plan.podId} (${assessment.classification}): ${withheld.reason}. Review manually.`
+    );
+  }
+
+  // A skipped or failed action means the threat was not contained.
   const allSucceeded = actions.every((a) => a.result === "success");
 
   return {
@@ -96,24 +120,26 @@ async function executeSingleAction(
   const actionId = uuidv4();
   const timestamp = new Date().toISOString();
 
-  let result: "success" | "failure" = "failure";
+  let result: ActionOutcome = "failure";
   let retryCount = 0;
+  let detail = "";
 
   switch (plannedAction.actionType) {
     case "pod_isolation":
-      ({ result, retryCount } = await executePodIsolation(
+      ({ result, retryCount, detail } = await executePodIsolation(
         plan.podId,
+        plan.namespace,
         deps,
         criticalFailures
       ));
       break;
 
     case "ip_block":
-      ({ result, retryCount } = await executeIpBlock(plan.podId, deps));
+      ({ result, retryCount, detail } = await executeIpBlock(plan.podId, plan.namespace, deps));
       break;
 
     case "additional_honeytokens":
-      ({ result, retryCount } = await executeHoneytokenDeployment(
+      ({ result, retryCount, detail } = await executeHoneytokenDeployment(
         plan.namespace,
         deps
       ));
@@ -135,7 +161,7 @@ async function executeSingleAction(
     decisionType: "response",
     decisionRationale: `Executed ${plannedAction.actionType} for ${assessment.classification} threat`,
     inputDataSummary: `target=${plannedAction.target}, classification=${assessment.classification}, assessmentId=${assessment.assessmentId}`,
-    outcome: `${result} (retries: ${retryCount})`,
+    outcome: `${result} (retries: ${retryCount})${detail ? `: ${detail}` : ""}`,
   });
 
   return responseAction;
@@ -149,14 +175,17 @@ async function executeSingleAction(
  */
 async function executePodIsolation(
   podId: string,
+  namespace: string,
   deps: ResponseExecutorDependencies,
   criticalFailures: string[]
-): Promise<{ result: "success" | "failure"; retryCount: number }> {
+): Promise<{ result: ActionOutcome; retryCount: number; detail: string }> {
   let retryCount = 0;
 
   try {
     await retryWithFixedInterval({
-      operation: () => deps.isolatePod(podId),
+      operation: () => deps.isolatePod(podId, namespace),
+      // A deliberate refusal is not an error to retry.
+      shouldRetry: (error: Error) => !(error instanceof ResponseSkippedError),
       maxRetries: 3,
       intervalSeconds: 5,
       onRetry: async (attempt, error) => {
@@ -166,8 +195,12 @@ async function executePodIsolation(
         );
       },
     });
-    return { result: "success", retryCount };
+    return { result: "success", retryCount, detail: "" };
   } catch (error) {
+    if (error instanceof ResponseSkippedError) {
+      await deps.sendAlert(`Pod isolation skipped for ${namespace}/${podId}: ${error.reason}`);
+      return { result: "skipped", retryCount, detail: error.reason };
+    }
     retryCount = 3;
     const errorMessage =
       error instanceof Error ? error.message : String(error);
@@ -180,7 +213,7 @@ async function executePodIsolation(
       `Pod isolation failed for ${podId}: ${errorMessage}`
     );
 
-    return { result: "failure", retryCount };
+    return { result: "failure", retryCount, detail: errorMessage };
   }
 }
 
@@ -191,13 +224,15 @@ async function executePodIsolation(
  */
 async function executeIpBlock(
   podId: string,
+  namespace: string,
   deps: ResponseExecutorDependencies
-): Promise<{ result: "success" | "failure"; retryCount: number }> {
+): Promise<{ result: ActionOutcome; retryCount: number; detail: string }> {
   let retryCount = 0;
 
   try {
     await retryWithFixedInterval({
-      operation: () => deps.blockIp(podId),
+      operation: () => deps.blockIp(podId, namespace),
+      shouldRetry: (error: Error) => !(error instanceof ResponseSkippedError),
       maxRetries: 3,
       intervalSeconds: 5,
       onRetry: async (attempt, error) => {
@@ -207,8 +242,11 @@ async function executeIpBlock(
         );
       },
     });
-    return { result: "success", retryCount };
+    return { result: "success", retryCount, detail: "" };
   } catch (error) {
+    if (error instanceof ResponseSkippedError) {
+      return { result: "skipped", retryCount, detail: error.reason };
+    }
     retryCount = 3;
     const errorMessage =
       error instanceof Error ? error.message : String(error);
@@ -217,7 +255,7 @@ async function executeIpBlock(
       `IP block failed for ${podId} after all retries exhausted. Last error: ${errorMessage}`
     );
 
-    return { result: "failure", retryCount };
+    return { result: "failure", retryCount, detail: errorMessage };
   }
 }
 
@@ -227,11 +265,11 @@ async function executeIpBlock(
 async function executeHoneytokenDeployment(
   namespace: string,
   deps: ResponseExecutorDependencies
-): Promise<{ result: "success" | "failure"; retryCount: number }> {
+): Promise<{ result: ActionOutcome; retryCount: number; detail: string }> {
   try {
     await deps.deployHoneytokens(namespace, 2);
-    return { result: "success", retryCount: 0 };
-  } catch {
-    return { result: "failure", retryCount: 0 };
+    return { result: "success", retryCount: 0, detail: "" };
+  } catch (error) {
+    return { result: "failure", retryCount: 0, detail: error instanceof Error ? error.message : String(error) };
   }
 }

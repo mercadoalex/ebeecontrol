@@ -408,3 +408,14 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("success");
   });
 });
+
+describe("report-generator: skipped actions", () => {
+  it("tells the reader that skipped actions were not performed", async () => {
+    const generator = createReportGenerator(makeSuccessGemini());
+    const incident = makeIncidentData({
+      responseActions: [makeResponseAction({ result: "skipped" })],
+    });
+    const report = await generator.generate(incident);
+    expect(report.recommendedFollowUpActions.some((a) => /NOT performed/.test(a))).toBe(true);
+  });
+});

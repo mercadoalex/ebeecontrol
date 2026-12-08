@@ -78,7 +78,7 @@ export interface ResponseActionLogPayload {
   target: string;
   triggeringClassification: "low" | "medium" | "high" | "critical";
   timestamp: string; // ISO 8601
-  outcome: "success" | "failure" | "pending";
+  outcome: "success" | "failure" | "pending" | "skipped";
 }
 
 /**
@@ -111,7 +111,7 @@ export interface IncidentTimelineLogPayload {
   namespace: string;
   responseActions: {
     actionType: string;
-    outcome: "success" | "failure";
+    outcome: "success" | "failure" | "skipped";
   }[];
   finalOutcome: "contained" | "escalated" | "false_positive";
 }
