@@ -309,6 +309,15 @@ function generateFollowUpActions(incident: IncidentData): string[] {
     );
   }
 
+  // Skipped actions were not performed (dry-run, protected namespace, cooldown, pod gone).
+  // The threat may not be contained, so a person must decide.
+  const skippedActions = responseActions.filter((a) => a.result === "skipped");
+  if (skippedActions.length > 0) {
+    actions.push(
+      `${skippedActions.length} response action(s) were NOT performed (dry-run, protected namespace, rate limit, or target gone). Review and decide whether to act manually`
+    );
+  }
+
   return actions;
 }
 

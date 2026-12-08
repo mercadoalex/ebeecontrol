@@ -45,6 +45,10 @@ spec:
           env:
             - name: EBEECONTROL_CONFIG_PATH
               value: /etc/ebeecontrol/config.json
+            - name: EBEECONTROL_RESPONSE_MODE
+              value: {{ .Values.response.mode | quote }}
+            - name: EBEECONTROL_PROTECTED_NAMESPACES
+              value: {{ concat (list .Release.Namespace) .Values.response.protectedNamespaces | uniq | join "," | quote }}
             - name: DYNATRACE_API_TOKEN
               valueFrom:
                 secretKeyRef:

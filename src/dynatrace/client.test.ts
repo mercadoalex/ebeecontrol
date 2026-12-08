@@ -522,3 +522,20 @@ describe('DynatraceClient', () => {
     });
   });
 });
+
+describe('DynatraceClient.getPodContext URL building', () => {
+  it('escapes the pod and namespace so event fields cannot alter the request', async () => {
+    const urls: string[] = [];
+    const client = new DynatraceClient(
+      { endpointUrl: 'https://dynatrace.example.com' },
+      (async (url: string) => {
+        urls.push(url);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }) as unknown as FetchFn
+    );
+    await client.getPodContext('../admin?x=1#', 'ns&evil=1');
+    expect(urls[0]).toBe(
+      'https://dynatrace.example.com/api/v1/pods/..%2Fadmin%3Fx%3D1%23/context?namespace=ns%26evil%3D1'
+    );
+  });
+});

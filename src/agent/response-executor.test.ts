@@ -7,6 +7,7 @@ import {
 import { ResponsePlan } from "./response-planner";
 import { ThreatAssessment } from "../types/index";
 import { createAuditLog, AuditLog } from "./audit-log";
+import { ResponseSkippedError } from "../koney/response-guard";
 
 function createMockDeps(
   overrides: Partial<ResponseExecutorDependencies> = {}
@@ -99,8 +100,9 @@ describe("response-executor", () => {
       expect(result.actions[2].actionType).toBe("additional_honeytokens");
 
       // Verify dependencies were called
-      expect(deps.isolatePod).toHaveBeenCalledWith("pod-123");
-      expect(deps.blockIp).toHaveBeenCalledWith("pod-123");
+      // The namespace is passed, so the action never has to guess where the pod is.
+      expect(deps.isolatePod).toHaveBeenCalledWith("pod-123", "production-ns");
+      expect(deps.blockIp).toHaveBeenCalledWith("pod-123", "production-ns");
       expect(deps.deployHoneytokens).toHaveBeenCalledWith("production-ns", 2);
     });
 
@@ -511,5 +513,79 @@ describe("response-executor", () => {
         expect(date.toISOString()).toBe(action.timestamp);
       }
     });
+  });
+});
+
+describe("response-executor: skipped and withheld actions", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("records a declined isolation as skipped: not success, not retried, not a critical failure", async () => {
+    const isolatePod = vi.fn().mockRejectedValue(new ResponseSkippedError("dry-run: would isolate pod production-ns/pod-123"));
+    const deps = createMockDeps({ isolatePod });
+    const plan = createHighThreatPlan();
+
+    const result = await executeResponse(plan, createAssessment("high"), deps);
+
+    const isolation = result.actions.find((a) => a.actionType === "pod_isolation")!;
+    expect(isolation.result).toBe("skipped");
+    expect(isolation.retryCount).toBe(0);
+    expect(isolatePod).toHaveBeenCalledTimes(1); // no retries, so no 5 second waits
+    expect(result.criticalFailures).toHaveLength(0);
+    expect(result.allSucceeded).toBe(false); // the threat was not contained
+    expect(deps.sendAlert).toHaveBeenCalledWith(expect.stringContaining("skipped"));
+  });
+
+  it("keeps the reason in the audit log", async () => {
+    const auditLog = createAuditLog();
+    const deps = createMockDeps({
+      isolatePod: vi.fn().mockRejectedValue(new ResponseSkippedError("namespace kube-system is protected")),
+      auditLog,
+    });
+    await executeResponse(createHighThreatPlan(), createAssessment("high"), deps);
+    const entries = JSON.stringify(auditLog.getAll());
+    expect(entries).toContain("skipped");
+    expect(entries).toContain("kube-system is protected");
+  });
+
+  it("treats a skipped ip_block the same way", async () => {
+    const blockIp = vi.fn().mockRejectedValue(new ResponseSkippedError("cooldown"));
+    const result = await executeResponse(createHighThreatPlan(), createAssessment("high"), createMockDeps({ blockIp }));
+    expect(result.actions.find((a) => a.actionType === "ip_block")!.result).toBe("skipped");
+    expect(blockIp).toHaveBeenCalledTimes(1);
+  });
+
+  it("still retries and escalates a real isolation failure", async () => {
+    const isolatePod = vi.fn().mockRejectedValue(new Error("api 500"));
+    const deps = createMockDeps({ isolatePod });
+    const pending = executeResponse(createHighThreatPlan(), createAssessment("high"), deps);
+    await vi.runAllTimersAsync();
+    const result = await pending;
+    expect(isolatePod).toHaveBeenCalledTimes(4); // first attempt plus 3 retries
+    expect(result.actions.find((a) => a.actionType === "pod_isolation")!.result).toBe("failure");
+    expect(result.criticalFailures).toHaveLength(1);
+  });
+
+  it("raises withheld actions to a person and records them", async () => {
+    const deps = createMockDeps();
+    const plan = {
+      ...createMediumThreatPlan(),
+      classification: "critical" as const,
+      withheld: [
+        { actionType: "pod_isolation" as const, reason: "pod context unavailable: classification used worst-case defaults" },
+        { actionType: "ip_block" as const, reason: "pod context unavailable: classification used worst-case defaults" },
+      ],
+    };
+    const result = await executeResponse(plan, createAssessment("critical"), deps);
+
+    expect(deps.isolatePod).not.toHaveBeenCalled();
+    expect(deps.blockIp).not.toHaveBeenCalled();
+    expect(deps.sendAlert).toHaveBeenCalledTimes(2);
+    expect(deps.sendAlert).toHaveBeenCalledWith(expect.stringContaining("was NOT performed"));
+    expect(result.actions.map((a) => a.actionType)).toEqual(["additional_honeytokens"]);
   });
 });

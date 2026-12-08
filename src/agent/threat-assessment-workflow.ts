@@ -85,11 +85,13 @@ export function createThreatAssessmentWorkflow(
 
     let classification: ThreatClassification;
     let inputs: ThreatAssessment["inputs"];
+    let contextAvailable = true;
 
     if (podContext === null) {
       // Context unavailable (timeout or error): default to high classification
       classification = classifyThreatWithDefaults({});
       inputs = HIGH_RISK_DEFAULTS;
+      contextAvailable = false;
     } else {
       // Context available: classify using actual pod context
       classification = classifyThreat(podContext);
@@ -110,6 +112,7 @@ export function createThreatAssessmentWorkflow(
       inputs,
       assessmentTimestamp: endTime.toISOString(),
       assessmentLatencyMs,
+      contextAvailable,
     };
   }
 

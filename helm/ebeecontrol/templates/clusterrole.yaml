@@ -1,3 +1,8 @@
+# Cluster-wide permissions: read only.
+#
+# Writes (creating honeytoken Secrets, labelling pods, creating NetworkPolicies) are NOT
+# granted here. They are granted per namespace, only for rbac.targetNamespaces, in
+# role-targets.yaml. Secrets are never readable by this service account.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -5,23 +10,10 @@ metadata:
   labels:
     {{- include "ebeecontrol.labels" . | nindent 4 }}
 rules:
-  # Pod isolation - create/update NetworkPolicies
-  - apiGroups: ["networking.k8s.io"]
-    resources: ["networkpolicies"]
-    verbs: ["get", "list", "create", "update", "patch", "delete"]
-  # Read pods for context
+  # Discovery and pod context
   - apiGroups: [""]
-    resources: ["pods"]
+    resources: ["pods", "services"]
     verbs: ["get", "list", "watch"]
-  # Read services for discovery
-  - apiGroups: [""]
-    resources: ["services"]
-    verbs: ["get", "list", "watch"]
-  # Read/write secrets for honeytoken deployment
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["get", "list", "create", "update", "patch", "delete"]
-  # Read namespaces
   - apiGroups: [""]
     resources: ["namespaces"]
     verbs: ["get", "list"]

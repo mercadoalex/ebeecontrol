@@ -1,0 +1,49 @@
+{{- /*
+Write permissions, one Role per namespace listed in rbac.targetNamespaces.
+Leave the list empty (the default) and eBeeControl can observe but cannot change anything.
+Do not list kube-system, kube-public or kube-node-lease: they are protected, and the chart
+refuses them.
+*/ -}}
+{{- $protected := list "kube-system" "kube-public" "kube-node-lease" }}
+{{- range .Values.rbac.targetNamespaces }}
+{{- if has . $protected }}
+{{- fail (printf "rbac.targetNamespaces must not include the protected namespace %q" .) }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "ebeecontrol.fullname" $ }}-responder
+  namespace: {{ . }}
+  labels:
+    {{- include "ebeecontrol.labels" $ | nindent 4 }}
+rules:
+  # Honeytoken decoy Secrets. Create and delete only: no read, list or watch.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "delete"]
+  # Pod isolation: label the target pod (the NetworkPolicy selects on that label).
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["patch"]
+  # Pod isolation: create the policy, and read it back to confirm it is ours. No update or delete.
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "ebeecontrol.fullname" $ }}-responder
+  namespace: {{ . }}
+  labels:
+    {{- include "ebeecontrol.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "ebeecontrol.fullname" $ }}-responder
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ebeecontrol.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}

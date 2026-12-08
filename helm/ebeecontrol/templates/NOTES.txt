@@ -15,3 +15,16 @@
 4. The agent will begin its first discovery cycle in {{ .Values.config.discovery.intervalMinutes }} minutes.
 
 For more information, visit: https://github.com/alexmarket/ebeecontrol
+
+{{- if not .Values.rbac.targetNamespaces }}
+
+Write access: none. rbac.targetNamespaces is empty, so eBeeControl cannot create honeytokens
+or isolate pods. Set rbac.targetNamespaces to the namespaces it should protect.
+{{- end }}
+{{- if eq .Values.response.mode "enforce" }}
+
+WARNING: response.mode is "enforce". Pods that trigger a honeytoken can be isolated from the network.
+{{- else }}
+
+Response mode: {{ .Values.response.mode }}. Isolation is reported, not performed.
+{{- end }}
