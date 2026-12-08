@@ -171,7 +171,7 @@ export function buildPrompt(incident: IncidentData): string {
     `- Classification: ${threatAssessment.classification}`,
     `- Namespace Classification: ${threatAssessment.inputs.namespaceClassification}`,
     `- Service Criticality: ${threatAssessment.inputs.serviceCriticality}`,
-    `- Anomaly Score: ${threatAssessment.inputs.davisAnomalyScore}`,
+    `- Anomaly Score: ${(threatAssessment.inputs.anomalyScore ?? threatAssessment.inputs.davisAnomalyScore ?? 1.0)}`,
     `- Assessment Timestamp: ${threatAssessment.assessmentTimestamp}`,
     "",
     "## Response Actions",
@@ -218,7 +218,7 @@ function parseResponseToReport(
     contextualAssessment: {
       threatClassification: threatAssessment.classification,
       podCriticality: threatAssessment.inputs.serviceCriticality,
-      anomalyScore: threatAssessment.inputs.davisAnomalyScore,
+      anomalyScore: threatAssessment.inputs.anomalyScore ?? threatAssessment.inputs.davisAnomalyScore ?? 1.0,
     },
 
     responseActions: responseActions.map((a) => ({
@@ -251,7 +251,7 @@ function buildTimeline(
 
   // Threat assessment
   timeline.push({
-    eventDescription: `Threat classified as ${threatAssessment.classification} (criticality: ${threatAssessment.inputs.serviceCriticality}, anomaly: ${threatAssessment.inputs.davisAnomalyScore})`,
+    eventDescription: `Threat classified as ${threatAssessment.classification} (criticality: ${threatAssessment.inputs.serviceCriticality}, anomaly: ${(threatAssessment.inputs.anomalyScore ?? threatAssessment.inputs.davisAnomalyScore ?? 1.0)})`,
     timestamp: threatAssessment.assessmentTimestamp,
   });
 

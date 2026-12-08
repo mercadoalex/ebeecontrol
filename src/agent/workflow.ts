@@ -19,6 +19,8 @@ import { AccessEvent, ThreatAssessment, ForensicReport } from '../types/index';
 import { IncidentTimelineLogPayload } from '../types/dynatrace-ingestion';
 import { DynatraceClient } from '../dynatrace/client';
 import { HoneytokenRegistry } from './registry';
+import { ContextEnricher } from '../context/enricher';
+import { dynatraceContextEnricher } from '../context/dynatrace-enricher';
 import { AuditLog } from './audit-log';
 import { EventBroadcaster } from '../dynatrace-ingestion/event-broadcaster';
 import { createThreatAssessmentWorkflow } from './threat-assessment-workflow';
@@ -35,6 +37,8 @@ import { Orchestrator } from './orchestrator';
  */
 export interface WorkflowDependencies {
   dynatraceClient: DynatraceClient;
+  /** Source of pod context. Defaults to the Dynatrace client. Use another adapter to run without Dynatrace. */
+  contextEnricher?: ContextEnricher;
   registry: HoneytokenRegistry;
   auditLog: AuditLog;
   eventBroadcaster: EventBroadcaster;
@@ -108,7 +112,7 @@ export function createWorkflowController(
 
   // Create the threat assessment workflow
   const threatAssessment = createThreatAssessmentWorkflow({
-    podContextProvider: dynatraceClient,
+    contextEnricher: deps.contextEnricher ?? dynatraceContextEnricher(dynatraceClient),
     classifyThreat,
     classifyThreatWithDefaults,
   });

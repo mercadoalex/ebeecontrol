@@ -84,7 +84,8 @@ describe("ThreatAssessmentWorkflow", () => {
 
       const result = await workflow.assessThreat(createTestEvent());
 
-      expect(deps.classifyThreat).toHaveBeenCalledWith(context);
+      // The adapter passes the context on with the vendor-neutral score filled in.
+      expect(deps.classifyThreat).toHaveBeenCalledWith({ ...context, anomalyScore: context.davisAnomalyScore });
       expect(result.classification).toBe("high");
     });
 
@@ -118,6 +119,7 @@ describe("ThreatAssessmentWorkflow", () => {
       expect(result.inputs).toEqual({
         namespaceClassification: "production",
         serviceCriticality: 5,
+        anomalyScore: 1.0,
         davisAnomalyScore: 1.0,
       });
     });
@@ -141,6 +143,7 @@ describe("ThreatAssessmentWorkflow", () => {
       expect(result.inputs).toEqual({
         namespaceClassification: "non-production",
         serviceCriticality: 2,
+        anomalyScore: 0.1,
         davisAnomalyScore: 0.1,
       });
     });
@@ -278,11 +281,14 @@ describe("ThreatAssessmentWorkflow", () => {
         inputs: {
           namespaceClassification: "production",
           serviceCriticality: 5,
+          anomalyScore: 0.9,
           davisAnomalyScore: 0.9,
         },
         assessmentTimestamp: "2024-06-01T12:00:00.000Z",
         assessmentLatencyMs: 0,
         contextAvailable: true,
+        contextStatus: "present",
+        contextSource: "pod-context-provider",
       });
     });
 

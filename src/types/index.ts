@@ -54,7 +54,10 @@ export interface PodContext {
   namespace: string;
   namespaceClassification: "production" | "non-production";
   serviceCriticality: number; // 1-5
-  davisAnomalyScore: number; // 0.0-1.0
+  /** Anomaly score from the context source, 0.0-1.0 (vendor-neutral). */
+  anomalyScore?: number;
+  /** @deprecated Dynatrace-specific name for anomalyScore. Read through anomalyScoreOf(). */
+  davisAnomalyScore?: number;
   anomalyWindowMinutes: 10;
 }
 
@@ -73,7 +76,10 @@ export interface ThreatAssessment {
   inputs: {
     namespaceClassification: "production" | "non-production";
     serviceCriticality: number; // 1-5
-    davisAnomalyScore: number; // 0.0-1.0
+    /** Vendor-neutral anomaly score, 0.0-1.0. */
+    anomalyScore?: number;
+    /** @deprecated Kept equal to anomalyScore for one release for report consumers. */
+    davisAnomalyScore?: number;
   };
   assessmentTimestamp: string;
   assessmentLatencyMs: number;
@@ -83,6 +89,10 @@ export interface ThreatAssessment {
    * Absent means available.
    */
   contextAvailable?: boolean;
+  /** Quality of the context used: present, stale or missing. Absent means present. */
+  contextStatus?: "present" | "stale" | "missing";
+  /** Name of the context source (for example "dynatrace"), for the audit trail. */
+  contextSource?: string;
 }
 
 // --- Honeytoken Registry Entry ---
