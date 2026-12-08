@@ -78,7 +78,7 @@ export function generateResponsePlan(
       if (disruptive.includes(a.actionType)) {
         withheld.push({
           actionType: a.actionType,
-          reason: "pod context unavailable: classification used worst-case defaults",
+          reason: `pod context unavailable${assessment.contextStatus ? ` (${assessment.contextStatus}${assessment.contextSource ? ` from ${assessment.contextSource}` : ""})` : ""}: classification used worst-case defaults`,
         });
       }
     }
