@@ -63,5 +63,7 @@ soon as the fix lands (the gate warns when an entry matches nothing).
 - No artifact signing or SLSA provenance. The SBOM is not signed.
 - No Go or Rust code here, so no `govulncheck` or `cargo audit`.
 - `npm audit` sees known advisories only. Typosquats and malicious new releases are not detected.
-- DCO checks that the trailer matches the author or committer email. It does not verify identity.
+- DCO checks that the trailer matches the author or committer email. It does not verify identity. The bot exemption needs both an exact dependabot or renovate noreply author email and `noreply@github.com` as committer, but git metadata is free text, so someone who forges both still skips the check. Review and branch protection remain the control.
+- Releases are not gated on the scan. ``deploy.yml`` does not depend on `supply-chain.yml`, so a tag cut on a red `main` still ships. Branch protection on `main` (required status checks) is the only barrier, and it is a repository setting.
+- Exceptions are keyed by advisory id and tool, not by package or path. An entry written for a dev dependency also covers the same id if it later shows up in a production dependency. Name the package in `reason` and review entries when dependencies move.
 - License data comes from the lockfile. Packages without a license field fail until reviewed.
