@@ -1,0 +1,36 @@
+# Expiring vulnerability exceptions, enforced by scripts/vuln_gate.py.
+#
+# Rules
+#   - One entry per finding id and tool. No wildcards, no blanket ignores.
+#   - Required fields: id, tool, reason, owner, expires (YYYY-MM-DD, at most 90 days ahead).
+#   - Once `expires` passes, the supply-chain workflow fails until the finding is fixed
+#     or the entry is renewed in a pull request with a new reason.
+#   - Delete the entry as soon as the fix lands. The gate warns about entries that match nothing.
+#   - tool is one of: govulncheck, npm-audit, cargo-audit, ids.
+exceptions:
+  # devDependencies only (vitest 1.x and its vite/tinypool). Nothing here ships in the Docker image
+  # (the runtime stage of the Dockerfile runs npm ci --omit=dev).
+  # The affected paths need the Vitest UI server, a tinypool worker option gadget fed by test code,
+  # or the Vite dev server on Windows. The fix for all four is vitest 5.x (npm audit fix --force
+  # proposes vitest 5.1.2), a three-major upgrade of the test runner that needs its own review.
+  # npm audit fix (lockfile only) already cleared the other 15 high/critical advisories.
+  - id: GHSA-5xrq-8626-4rwp
+    tool: npm-audit
+    reason: "devDependency vitest 1.x: vitest UI server arbitrary file read/exec. Fix needs vitest 5 major upgrade. Tracked in F1.12 follow-up"
+    owner: "@mercadoalex"
+    expires: 2027-01-31
+  - id: GHSA-5gmw-xhrv-c9v3
+    tool: npm-audit
+    reason: "devDependency vitest 1.x: tinypool prototype pollution to RCE. Fix needs vitest 5 major upgrade. Tracked in F1.12 follow-up"
+    owner: "@mercadoalex"
+    expires: 2027-01-31
+  - id: GHSA-85c8-ppgw-ccpr
+    tool: npm-audit
+    reason: "devDependency vitest 1.x: tinypool prototype pollution to RCE in run() options. Fix needs vitest 5 major upgrade. Tracked in F1.12 follow-up"
+    owner: "@mercadoalex"
+    expires: 2027-01-31
+  - id: GHSA-587h-7wmj-h5pm
+    tool: npm-audit
+    reason: "devDependency vitest 1.x: vite launch-editor existence check bypass on Windows, dev server only. Fix needs vitest 5 major upgrade. Tracked in F1.12 follow-up"
+    owner: "@mercadoalex"
+    expires: 2027-01-31

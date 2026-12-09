@@ -14,3 +14,6 @@ docs/HACKATHON-SUBMISSION.md
 # Terraform plan files can contain variable values, including secrets
 terraform/*plan
 terraform/*.tfplan
+
+# Python bytecode from scripts/tests
+__pycache__/
