@@ -11,13 +11,24 @@ on:
       - 'package.json'
       - 'tsconfig.json'
 
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
           cache: 'npm'
@@ -32,11 +43,18 @@ jobs:
 
       - name: Notify OllinAI
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        # Values reach the script through env, never through ${{ }} interpolation into the shell text.
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          OLLINAI_SECRET_KEY: ${{ secrets.OLLINAI_SECRET_KEY }}
+          OLLINAI_TENANT_ID: ${{ secrets.OLLINAI_TENANT_ID }}
+          OLLINAI_INTEGRATION_ID: ${{ secrets.OLLINAI_INTEGRATION_ID }}
         run: |
-          PAYLOAD='{"commitShas":["${{ github.sha }}"],"author":"${{ github.actor }}","services":["other-repo-name"],"deploymentTimestamp":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","environment":"production"}'
-          SIGNATURE=$(echo -n "$PAYLOAD" | openssl dgst -sha256 -hmac "${{ secrets.OLLINAI_SECRET_KEY }}" -binary | xxd -p -c 256)
+          PAYLOAD='{"commitShas":["'"$COMMIT_SHA"'"],"author":"'"$ACTOR"'","services":["other-repo-name"],"deploymentTimestamp":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","environment":"production"}'
+          SIGNATURE=$(echo -n "$PAYLOAD" | openssl dgst -sha256 -hmac "$OLLINAI_SECRET_KEY" -binary | xxd -p -c 256)
           curl -s -X POST "https://ollin-ai.vercel.app/api/webhooks/deployments" \
             -H "Content-Type: application/json" \
             -H "X-OllinAI-Signature: $SIGNATURE" \
-            -H "X-OllinAI-Integration: ${{ secrets.OLLINAI_TENANT_ID }}:${{ secrets.OLLINAI_INTEGRATION_ID }}" \
+            -H "X-OllinAI-Integration: ${OLLINAI_TENANT_ID}:${OLLINAI_INTEGRATION_ID}" \
             -d "$PAYLOAD"

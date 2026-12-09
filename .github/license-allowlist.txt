@@ -1,0 +1,20 @@
+# Licenses accepted for npm dependencies. Names are SPDX identifiers, read by
+# scripts/check-npm-licenses.py (permissive and weak-copyleft per file only).
+#
+# Anything not listed fails the license job: GPL, AGPL, SSPL, BUSL, Commons Clause,
+# non-commercial and "no license". To accept a new license, change this file in a pull
+# request that explains the decision.
+Apache-2.0
+MIT
+BSD-2-Clause
+BSD-3-Clause
+ISC
+Unlicense
+CC0-1.0
+0BSD
+# Allowed with care: copyleft per file. Changes to MPL files must be published under MPL.
+MPL-2.0
+# Data package (caniuse-lite, a build-time dev dependency of the web app). Not linked into a binary.
+CC-BY-4.0
+# Python-2.0 (PSF-style, permissive): argparse 2.x, a transitive dev dependency of js-yaml.
+Python-2.0
